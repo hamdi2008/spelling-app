@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "spelling",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["/Users/hamdimohamud/Downloads/spelling-app/.claude/serve.js"],
+      "port": 5178
+    }
+  ]
+}
