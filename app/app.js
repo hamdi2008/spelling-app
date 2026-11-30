@@ -80,6 +80,45 @@
     return null;
   }
 
+  // ---------- Daily reminder (a repeating calendar event) ----------
+
+  var DEFAULT_REMINDER = '0800';
+
+  function timeLabel(hhmm) {
+    var d = new Date(2000, 0, 1, Number(hhmm.slice(0, 2)), Number(hhmm.slice(2)));
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function reminderOptions(selected) {
+    var html = '';
+    for (var m = 0; m < 24 * 60; m += 15) {
+      var v = String(Math.floor(m / 60)).padStart(2, '0') + String(m % 60).padStart(2, '0');
+      html += '<option value="' + v + '"' + (v === selected ? ' selected' : '') + '>' + esc(timeLabel(v)) + '</option>';
+    }
+    return html;
+  }
+
+  function icsUrl(hhmm) { return 'reminders/' + hhmm + '.ics'; }
+
+  // Google Calendar's "add event" page, for phones whose calendar won't open .ics files.
+  function googleUrl(hhmm) {
+    var appUrl = location.href.split(/[?#]/)[0];
+    var d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(Number(hhmm.slice(0, 2)), Number(hhmm.slice(2)), 0, 0);
+    var e = new Date(d.getTime() + 5 * 60000);
+    function stamp(x) { return localDate(x).replace(/-/g, '') + 'T' + String(x.getHours()).padStart(2, '0') + String(x.getMinutes()).padStart(2, '0') + '00'; }
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (err) { /* ignore */ }
+    var q = 'action=TEMPLATE' +
+      '&text=' + encodeURIComponent('Spelling') +
+      '&details=' + encodeURIComponent("Today's words are ready. Ten words, a few minutes.\n" + appUrl) +
+      '&dates=' + stamp(d) + '/' + stamp(e) +
+      '&recur=' + encodeURIComponent('RRULE:FREQ=DAILY') +
+      (tz ? '&ctz=' + encodeURIComponent(tz) : '');
+    return 'https://calendar.google.com/calendar/render?' + q;
+  }
+
   // ---------- Storage ----------
 
   function load() {
@@ -92,7 +131,8 @@
         ? s.reviewWords.filter(function (r) { return r && BY_WORD[r.word]; })
         : [],
       seen: s.seen && typeof s.seen === 'object' ? s.seen : {},
-      today: s.today && typeof s.today === 'object' ? s.today : null
+      today: s.today && typeof s.today === 'object' ? s.today : null,
+      reminderTime: /^([01]\d|2[0-3])(00|15|30|45)$/.test(s.reminderTime) ? s.reminderTime : null
     };
   }
 
@@ -422,8 +462,35 @@
       '<div class="replay-label" aria-live="polite">' + (playing ? 'Playing…' : 'Hear again') + '</div>';
   }
 
+  function reminderLinkHtml() {
+    var label = state.reminderTime ? 'Daily reminder · ' + timeLabel(state.reminderTime) : 'Set a daily reminder';
+    return '<button type="button" class="textlink" data-act="reminder">' + esc(label) + '</button>';
+  }
+
+  function reminderHtml() {
+    var sel = reminderPick || state.reminderTime || DEFAULT_REMINDER;
+    var set = state.reminderTime;
+    return '<header class="top top-plain"><button type="button" class="close" data-act="close">Close</button></header>' +
+      '<main class="stage s-reminder">' +
+        '<div class="content">' +
+          '<h1 class="display">Daily reminder</h1>' +
+          '<p class="body">Pick a time. Your calendar will remind you every day.</p>' +
+          '<label class="time-pick"><span class="sr-only">Reminder time</span>' +
+            '<select class="time-select" data-role="time">' + reminderOptions(sel) + '</select>' +
+          '</label>' +
+          (set ? '<p class="note">Your reminder is set for ' + esc(timeLabel(set)) + '. To change it, delete that one in your calendar, then add a new one.</p>' : '') +
+        '</div>' +
+        '<div class="actions">' +
+          '<a class="btn" data-act="add-ics" href="' + icsUrl(sel) + '" target="_blank" rel="noopener">Add to calendar</a>' +
+          '<a class="textlink" data-act="add-google" href="' + esc(googleUrl(sel)) + '" target="_blank" rel="noopener">Use Google Calendar instead</a>' +
+        '</div>' +
+      '</main>';
+  }
+
   function screenHtml() {
     var t = state.today;
+
+    if (view === 'reminder') return reminderHtml();
 
     if (view === 'today') {
       return '<main class="stage s-today">' +
@@ -436,6 +503,7 @@
           '<p class="meta phone-only">Turn your sound on, or use headphones.</p>' +
           '<button type="button" class="btn" data-act="begin">Begin</button>' +
           '<p class="meta web-only">Enter to begin · Turn your sound on</p>' +
+          reminderLinkHtml() +
         '</div>' +
       '</main>';
     }
@@ -446,6 +514,7 @@
           '<h1 class="display">Done for today.</h1>' +
           '<p class="body">See you tomorrow.</p>' +
         '</div>' +
+        '<div class="actions">' + reminderLinkHtml() + '</div>' +
       '</main>';
     }
 
@@ -531,7 +600,16 @@
     if (t.phase === 'listen' || t.phase === 'retry' || t.phase === 'spell') play();
   }
 
+  var reminderPick = null;
+
+  function openReminder() {
+    reminderPick = null;
+    view = 'reminder';
+    render();
+  }
+
   function close() {
+    reminderPick = null;
     Speech.stop();
     view = state.today && state.today.completed ? 'done' : 'today';
     render();
@@ -616,10 +694,25 @@
     var el = e.target.closest('[data-act]');
     if (!el) return;
     var act = el.getAttribute('data-act');
-    if (act === 'begin') begin();
+    if (act === 'add-ics' || act === 'add-google') {
+      // The link opens the calendar; remember the time so the start screen can show it.
+      state.reminderTime = reminderPick || state.reminderTime || DEFAULT_REMINDER;
+      save();
+      setTimeout(render, 600);
+      return;
+    }
+    if (act === 'reminder') openReminder();
+    else if (act === 'begin') begin();
     else if (act === 'close') close();
     else if (act === 'next') next();
     else if (act === 'replay') replay();
+  });
+
+  app.addEventListener('change', function (e) {
+    if (e.target.getAttribute('data-role') !== 'time') return;
+    reminderPick = e.target.value;
+    app.querySelector('[data-act="add-ics"]').href = icsUrl(reminderPick);
+    app.querySelector('[data-act="add-google"]').href = googleUrl(reminderPick);
   });
 
   // Keep the field focused (and the phone keyboard open) when tapping replay.
@@ -629,7 +722,8 @@
 
   document.addEventListener('keydown', function (e) {
     var tag = e.target && e.target.tagName;
-    if (tag === 'INPUT') return;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (view === 'reminder') { if (e.key === 'Escape') close(); return; }
     var input = app.querySelector('.answer');
 
     if (e.key === 'Enter') {
