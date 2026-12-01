@@ -550,9 +550,15 @@
           '<div class="word-spell" aria-label="' + esc(correct) + '">' + markup(Array.from(correct), d.bBad) + '</div>' +
           '<p class="note you-wrote">you wrote ' + markup(Array.from(attempt), d.aBad, d.gaps) + '</p>' +
           '<input ' + INPUT_ATTRS + '>' +
-          '<p class="meta type-once">type it once</p>' +
+          (t.copyMisses
+            ? '<p class="meta type-once nudge" role="status">Not the same. Copy the top word: ' + esc(correct) + '</p>'
+            : '<p class="meta type-once">type it once</p>') +
           '<p class="meta hint web-only">Enter to check</p>' +
-          '</div></main>';
+          '</div>' +
+          (t.copyMisses
+            ? '<div class="actions"><button type="button" class="textlink" data-act="next">Skip this word</button></div>'
+            : '') +
+          '</main>';
       }
 
       case 'right': {
@@ -627,8 +633,11 @@
         save();
         render();
       } else {
-        var hint = app.querySelector('.type-once');
-        if (hint) hint.classList.add('nudge');
+        // Say what went wrong and offer a way past (the word is already
+        // marked missed, so it comes back in a later session either way).
+        t.copyMisses = (t.copyMisses || 0) + 1;
+        save();
+        render();
       }
       return;
     }
@@ -659,6 +668,7 @@
     t.index++;
     t.attempts = [];
     t.shown = null;
+    t.copyMisses = 0;
     if (t.index >= t.words.length) {
       t.index = t.words.length - 1;
       finishSession();

@@ -1,7 +1,7 @@
 // Offline support: keeps a copy of the app on the device.
 // Serves the saved copy instantly, then refreshes it in the background when online,
 // so a new version shows up on the next launch.
-var CACHE = 'spelling-v3';
+var CACHE = 'spelling-v4';
 var SHELL = [
   './',
   'index.html',
