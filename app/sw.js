@@ -1,7 +1,7 @@
 // Offline support: keeps a copy of the app on the device.
 // Serves the saved copy instantly, then refreshes it in the background when online,
 // so a new version shows up on the next launch.
-var CACHE = 'spelling-v1';
+var CACHE = 'spelling-v2';
 var SHELL = [
   './',
   'index.html',
@@ -12,7 +12,8 @@ var SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
-  'icons/favicon-32.png'
+  'icons/favicon-32.png',
+  'icons/icon-maskable-512.png'
 ];
 var FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
